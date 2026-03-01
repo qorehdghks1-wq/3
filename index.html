@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>턴제 격투 생존 게임</title>
+    <style>
+        body { font-family: 'Malgun Gothic', sans-serif; background: #111; color: #fff; text-align: center; margin: 0; overflow-x: hidden; touch-action: manipulation; }
+        .screen { display: none; width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; }
+        .active { display: block; }
+
+        .card-container { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 900px; margin: 20px auto; padding: 0 20px 50px; }
+        .card { border: 4px solid #555; border-radius: 10px; cursor: pointer; transition: 0.3s; padding: 15px; background: #333; }
+        .card:hover { transform: scale(1.05); border-color: #f1c40f; box-shadow: 0 0 15px #f1c40f; z-index: 10; }
+        
+        #select-screen, #reward-screen { background: linear-gradient(to bottom, #222, #000); padding-top: 30px; height: 100vh; overflow-y: auto; }
+        .char-card img { width: 100%; height: 180px; object-fit: cover; border-radius: 5px; background: #222; }
+        .char-card h3 { margin: 10px 0 5px; color: #f1c40f; font-size: 1.1em; }
+        .char-card p { font-size: 0.85em; color: #ccc; margin: 3px 0; }
+        #streak-board { font-size: 1.5em; font-weight: bold; margin-bottom: 20px; text-shadow: 0 0 10px #fff; }
+
+        .reward-card { display: flex; flex-direction: column; justify-content: center; align-items: center; height: 200px; }
+        .reward-card h1 { font-size: 3em; margin: 0 0 10px; }
+        .reward-card h3 { color: #2ecc71; margin: 0; }
+
+        #battle-screen { background-image: url('images/battle_bg.png'); background-size: cover; background-position: center; }
+        .battle-layout { display: flex; justify-content: space-between; align-items: flex-end; height: 55%; padding: 0 50px 20px; }
+        .char-display { text-align: center; width: 200px; position: relative; }
+        .char-display h3 { background: rgba(0,0,0,0.7); padding: 5px; border-radius: 5px; margin-bottom: 5px; font-size: 1.1em; }
+        
+        .status-buff { position: absolute; top: 0; left: 0; font-size: 2em; filter: drop-shadow(0 0 5px #fff); display: none; z-index: 20; }
+        
+        .hp-bar-bg { width: 100%; height: 20px; background: #444; border: 2px solid #000; border-radius: 5px; overflow: hidden; margin-top: 10px; }
+        .hp-bar-fill { height: 100%; background: #e74c3c; width: 100%; transition: width 0.3s; }
+        .combo-text { font-size: 0.9em; font-weight: bold; color: #f1c40f; margin-top: 5px; background: rgba(0,0,0,0.6); border-radius: 5px; padding: 3px; transition: 0.3s; }
+        .combo-highlight { transform: scale(1.2); color: #fff; background: #e67e22; }
+
+        .char-img { width: 100%; height: 200px; object-fit: contain; transition: transform 0.2s; filter: drop-shadow(5px 5px 5px rgba(0,0,0,0.8)); }
+        
+        @keyframes shake { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(5px, 5px); } 75% { transform: translate(-5px, -5px); } }
+        @keyframes critShake { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(15px, 15px); } 40% { transform: translate(-15px, -15px); } }
+        
+        .damaged { animation: shake 0.3s; animation-iteration-count: 2; filter: brightness(2) sepia(1) hue-rotate(-50deg) drop-shadow(0 0 10px red); }
+        .crit-damaged { animation: critShake 0.4s; filter: brightness(3) sepia(1) hue-rotate(-50deg) drop-shadow(0 0 20px red); }
+        .attacking-p { transform: translateX(40px) scale(1.1); }
+        .attacking-e { transform: translateX(-40px) scale(1.1); }
+        .ultimate-attack { filter: brightness(1.5) drop-shadow(0 0 20px #9b59b6); transform: scale(1.2); z-index: 100; position: relative; }
+        .shield-block { filter: brightness(1.5) drop-shadow(0 0 20px #3498db); transform: scale(1.1); }
+
+        #controls { height: 45%; background: rgba(0,0,0,0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; border-top: 4px solid #555; padding: 0 10px; }
+        #combat-log { font-size: 1.1em; color: #ddd; margin-bottom: 10px; height: 60px; font-weight: bold; line-height: 1.3; }
+        
+        .btn-group { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; width: 100%; max-width: 500px; }
+        button { padding: 12px 10px; font-size: 1em; cursor: pointer; border: 3px solid transparent; border-radius: 8px; font-weight: bold; transition: 0.2s; flex: 1 1 30%; }
+        button:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 5px 15px rgba(255,255,255,0.3); }
+        
+        .btn-atk { background: #e74c3c; color: white; border-color: #c0392b; }
+        .btn-grd { background: #3498db; color: white; border-color: #2980b9; }
+        .btn-thr { background: #f1c40f; color: black; border-color: #f39c12; }
+        .btn-ult { background: #9b59b6; color: white; border-color: #8e44ad; box-shadow: 0 0 10px #9b59b6; flex: 1 1 100%; margin-top: 5px; }
+        .btn-item { background: #2ecc71; color: white; border-color: #27ae60; flex: 1 1 100%; margin-bottom: 5px; }
+        .btn-restart { background: #e74c3c; color: white; border-color: #c0392b; flex: 1 1 100%; font-size: 1.2em; padding: 15px; }
+
+        button:disabled { opacity: 0.4; cursor: not-allowed; filter: grayscale(100%); box-shadow: none; transform: none; }
+
+        @media (max-width: 768px) {
+            .card-container { grid-template-columns: repeat(2, 1fr); padding: 0 10px; }
+            .battle-layout { padding: 0 10px 10px; height: 50%; }
+            .char-display { width: 42%; }
+            .char-img { height: 140px; }
+            h1 { font-size: 2em !important; }
+            #controls { height: 50%; padding: 10px; }
+            #combat-log { font-size: 0.95em; height: 60px; }
+            button { padding: 15px 5px; font-size: 0.9em; border-width: 2px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="select-screen" class="screen active">
+        <h1>캐릭터를 선택하세요</h1>
+        <div id="streak-board" style="display: none;"></div>
+        <div class="card-container">
+            <div class="card char-card" onclick="selectCharacter('warrior')">
+                <img src="images/warrior.png" alt="화염 전사" onerror="this.src='https://via.placeholder.com/200?text=Warrior'">
+                <h3>화염 전사</h3><p>기본 데미지 강력</p>
+            </div>
+            <div class="card char-card" onclick="selectCharacter('knight')">
+                <img src="images/knight.png" alt="강철 기사" onerror="this.src='https://via.placeholder.com/200?text=Knight'">
+                <h3>강철 기사</h3><p>방어 시 반사 데미지</p>
+            </div>
+            <div class="card char-card" onclick="selectCharacter('assassin')">
+                <img src="images/assassin.png" alt="암살자" onerror="this.src='https://via.placeholder.com/200?text=Assassin'">
+                <h3>그림자 암살자</h3><p>공격력 최상, 낮은 체력</p>
+            </div>
+            <div class="card char-card" onclick="selectCharacter('mage')">
+                <img src="images/mage.png" alt="마법사" onerror="this.src='https://via.placeholder.com/200?text=Mage'">
+                <h3>빛의 대마법사</h3><p>특수 방어막 보유</p>
+            </div>
+            <div class="card char-card" onclick="selectCharacter('brawler')">
+                <img src="images/brawler.png" alt="무투가" onerror="this.src='https://via.placeholder.com/200?text=Brawler'">
+                <h3>열혈 무투가</h3><p>잡기 기술 특화</p>
+            </div>
+            <div class="card char-card" onclick="selectCharacter('paladin')">
+                <img src="images/paladin.png" alt="성기사" onerror="this.src='https://via.placeholder.com/200?text=Paladin'">
+                <h3>신성 성기사</h3><p>압도적인 최대 체력</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="reward-screen" class="screen">
+        <h1 style="color:#2ecc71;">🏆 적 처치! 전리품을 선택하세요</h1>
+        <h3 id="current-hp-status" style="margin-bottom: 20px;"></h3>
+        <div class="card-container">
+            <div class="card reward-card" onclick="selectReward('heal')">
+                <h1>❤️</h1><h3>체력 20% 회복</h3><p>상처를 치료합니다.</p>
+            </div>
+            <div class="card reward-card" onclick="selectReward('combo')">
+                <h1>🔥</h1><h3>필살기 콤보 +1</h3><p>다음 전투 시작 시<br>콤보 1을 얻습니다.</p>
+            </div>
+            <div class="card reward-card" onclick="selectReward('shield')">
+                <h1>🛡️</h1><h3>1회 절대 방어막</h3><p>어떤 공격이든 1회<br>피해를 무효화합니다.</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="battle-screen" class="screen">
+        <div class="battle-layout">
+            <div class="char-display">
+                <div id="p-shield" class="status-buff">🛡️</div>
+                <h3 id="p-name">플레이어</h3>
+                <img id="p-img" class="char-img" src="" alt="플레이어">
+                <div class="hp-bar-bg"><div id="p-hp-fill" class="hp-bar-fill"></div></div>
+                <div id="p-combo" class="combo-text">콤보: 0 / 3</div>
+            </div>
+            <h1 style="font-size: 3em; color: #f1c40f; text-shadow: 2px 2px 5px #000;">VS</h1>
+            <div class="char-display">
+                <h3 id="e-name">컴퓨터</h3>
+                <img id="e-img" class="char-img" src="" alt="적">
+                <div class="hp-bar-bg"><div id="e-hp-fill" class="hp-bar-fill"></div></div>
+                <div id="e-combo" class="combo-text">콤보: 0 / 3</div>
+            </div>
+        </div>
+
+        <div id="controls">
+            <div id="combat-log">전투 시작! 행동을 선택하세요.</div>
+            <div class="btn-group" id="action-buttons">
+                <button class="btn-item" id="btn-item" onclick="usePotion()">🧪 회복 물약 (1/1)</button>
+                <button class="btn-atk" id="btn-atk" onclick="playTurn('공격')">공격</button>
+                <button class="btn-grd" id="btn-grd" onclick="playTurn('방어')">방어</button>
+                <button class="btn-thr" id="btn-thr" onclick="playTurn('잡기')">잡기</button>
+                <button class="btn-ult" id="btn-ult" onclick="playTurn('필살기')" disabled>🔥 필살기</button>
+            </div>
+            <div class="btn-group" id="restart-buttons" style="display: none;">
+                <button class="btn-restart" onclick="returnToMain()">💀 게임 오버 - 처음부터 다시하기</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 🎵 오디오 시스템 설정
+        const bgm = new Audio('sounds/bgm.mp3');
+        bgm.loop = true; // 브금 무한 반복
+        bgm.volume = 0.4; // 브금 볼륨 조절 (0.0 ~ 1.0)
+
+        const sfxAtk = new Audio('sounds/hit.mp3');
+        const sfxCrit = new Audio('sounds/crit.mp3');
+        const sfxUlt = new Audio('sounds/ultimate.mp3');
+        const sfxOver = new Audio('sounds/gameover.mp3');
+
+        // 사운드 재생 함수 (파일이 없거나 브라우저가 막아도 에러 안 나게 처리)
+        function playSound(sound) { 
+            sound.currentTime = 0; 
+            sound.play().catch(e => console.log("사운드 재생 안 됨:", e)); 
+        }
+
+        const charData = {
+            warrior: { name: "화염 전사", hp: 100, maxHp: 100, sprite: "images/warrior.png", atkBonus: 5, refBonus: 0 },
+            knight: { name: "강철 기사", hp: 100, maxHp: 100, sprite: "images/knight.png", atkBonus: 0, refBonus: 5 },
+            assassin: { name: "그림자 암살자", hp: 70, maxHp: 70, sprite: "images/assassin.png", atkBonus: 15, refBonus: 0 },
+            mage: { name: "대마법사", hp: 90, maxHp: 90, sprite: "images/mage.png", atkBonus: 3, refBonus: 2 },
+            brawler: { name: "열혈 무투가", hp: 110, maxHp: 110, sprite: "images/brawler.png", atkBonus: 0, refBonus: 0 },
+            paladin: { name: "신성 성기사", hp: 130, maxHp: 130, sprite: "images/paladin.png", atkBonus: -5, refBonus: 3 }
+        };
+
+        let player = {}; let enemy = {};
+        let pCombo = 0, eCombo = 0, winStreak = 0, playerShield = 0, potions = 1;
+        const baseDamage = 15;
+        let isPlayerTurn = true;
+
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        function returnToMain() {
+            document.getElementById('action-buttons').style.display = 'flex';
+            document.getElementById('restart-buttons').style.display = 'none';
+            setButtons(true);
+            
+            const streakBoard = document.getElementById('streak-board');
+            streakBoard.style.display = 'block';
+            streakBoard.innerHTML = `<span style="color:#f1c40f;">최고 기록: ${winStreak}연승에서 사망</span>`;
+            winStreak = 0; 
+            showScreen('select-screen');
+        }
+
+        function selectCharacter(charId) {
+            player = JSON.parse(JSON.stringify(charData[charId]));
+            pCombo = 0; playerShield = 0; potions = 1; 
+            
+            // 캐릭터 클릭 시 배경음악 재생! (브라우저 정책상 사용자 클릭 이후에만 오디오 재생 가능)
+            bgm.play().catch(e => console.log("BGM 재생 막힘"));
+
+            startNextStage();
+        }
+
+        function startNextStage() {
+            const enemyIds = Object.keys(charData);
+            const randomEnemyId = enemyIds[Math.floor(Math.random() * enemyIds.length)];
+            enemy = JSON.parse(JSON.stringify(charData[randomEnemyId]));
+            enemy.name = "타락한 " + enemy.name;
+            eCombo = 0;
+
+            document.getElementById('p-name').innerText = player.name;
+            document.getElementById('p-img').src = player.sprite;
+            document.getElementById('e-name').innerText = enemy.name;
+            document.getElementById('e-img').src = enemy.sprite;
+            
+            isPlayerTurn = true;
+            setButtons(true);
+            updateUI();
+            showScreen('battle-screen');
+            log(`STAGE ${winStreak + 1} - 전투가 시작되었습니다!`);
+        }
+
+        function selectReward(type) {
+            if (type === 'heal') player.hp = Math.min(player.maxHp, player.hp + Math.floor(player.maxHp * 0.2));
+            else if (type === 'combo') pCombo = Math.min(3, pCombo + 1);
+            else if (type === 'shield') playerShield = 1; 
+            startNextStage();
+        }
+
+        function usePotion() {
+            if (potions > 0 && isPlayerTurn) {
+                potions--; player.hp = Math.min(player.maxHp, player.hp + 30);
+                log(`🧪 물약을 마셔 체력을 회복했습니다!`);
+                playSound(sfxAtk); // 물약 마시는 소리 대용
+                updateUI();
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('p-hp-fill').style.width = (player.hp / player.maxHp * 100) + '%';
+            document.getElementById('e-hp-fill').style.width = (enemy.hp / enemy.maxHp * 100) + '%';
+            
+            const pComboText = document.getElementById('p-combo');
+            pComboText.innerText = `콤보: ${pCombo} / 3`;
+            if(pCombo > 0) pComboText.classList.add('combo-highlight'); else pComboText.classList.remove('combo-highlight');
+            document.getElementById('e-combo').innerText = `콤보: ${eCombo} / 3`;
+
+            const itemBtn = document.getElementById('btn-item');
+            itemBtn.innerText = `🧪 회복 물약 (${potions}/1)`; itemBtn.disabled = (potions === 0);
+            document.getElementById('p-shield').style.display = playerShield > 0 ? 'block' : 'none';
+
+            const ultBtn = document.getElementById('btn-ult');
+            if (pCombo >= 3) { ultBtn.disabled = false; ultBtn.innerText = "🔥 궁극의 필살기 발동!! 🔥"; } 
+            else { ultBtn.disabled = true; ultBtn.innerText = `🔥 필살기 (콤보 ${pCombo}/3)`; }
+        }
+
+        function log(msg) { document.getElementById('combat-log').innerHTML = msg; }
+
+        function triggerVisual(target, effectClass) {
+            const element = document.getElementById(target + '-img');
+            element.classList.add(effectClass);
+            setTimeout(() => element.classList.remove(effectClass), 500);
+        }
+
+        function setButtons(enable) {
+            document.getElementById('btn-atk').disabled = !enable;
+            document.getElementById('btn-grd').disabled = !enable;
+            document.getElementById('btn-thr').disabled = !enable;
+            if (enable) updateUI();
+            else { document.getElementById('btn-ult').disabled = true; document.getElementById('btn-item').disabled = true; }
+        }
+
+        function applyDamageToPlayer(amount, msgPrefix) {
+            if (playerShield > 0) {
+                playerShield--; triggerVisual('p', 'shield-block');
+                return `<br><span style="color:#3498db;">🛡️ 방어막이 무효화했습니다!!</span>`;
+            } else {
+                player.hp = Math.max(0, player.hp - amount); triggerVisual('p', 'damaged');
+                return `<br>${msgPrefix} ${amount}의 피해!`;
+            }
+        }
+
+        function playTurn(playerAction) {
+            if (!isPlayerTurn || player.hp <= 0 || enemy.hp <= 0) return;
+            setButtons(false);
+
+            let enemyAction = eCombo >= 3 ? '필살기' : ['공격', '방어', '잡기'][Math.floor(Math.random() * 3)];
+            log(`나: [${playerAction}] vs 적: [${enemyAction}]`);
+
+            let pDealsUlt = playerAction === '필살기', eDealsUlt = enemyAction === '필살기';
+            if (pDealsUlt) { pCombo = 0; triggerVisual('p', 'ultimate-attack'); playSound(sfxUlt); }
+            if (eDealsUlt) { eCombo = 0; triggerVisual('e', 'ultimate-attack'); playSound(sfxUlt); }
+
+            setTimeout(() => {
+                let msg = "";
+                
+                if (pDealsUlt) {
+                    let ultDmg = Math.floor(enemy.maxHp / 3); enemy.hp = Math.max(0, enemy.hp - ultDmg);
+                    msg += `<span style="color:#9b59b6">필중! 적에게 ${ultDmg} 피해!</span>`;
+                    triggerVisual('e', 'damaged');
+                }
+                
+                if (eDealsUlt) {
+                    msg += `<span style="color:#e74c3c">적의 필살기!</span>`;
+                    msg += applyDamageToPlayer(Math.floor(player.maxHp / 3), "나에게");
+                }
+
+                if (!pDealsUlt && !eDealsUlt) {
+                    if (playerAction === enemyAction) msg += "서로의 기술이 부딪혀 비겼습니다!";
+                    else if ((playerAction === '공격' && enemyAction === '잡기') || (playerAction === '방어' && enemyAction === '공격') || (playerAction === '잡기' && enemyAction === '방어')) {
+                        let dmg = baseDamage + (playerAction === '공격' ? player.atkBonus : 0);
+                        let isCrit = playerAction === '공격' && Math.random() < 0.15;
+                        
+                        if(isCrit) {
+                            dmg = Math.floor(dmg * 1.5);
+                            msg += `<span style="color:#ff4757; font-size:1.2em;">💥크리티컬!!💥</span> `;
+                            playSound(sfxCrit); triggerVisual('e', 'crit-damaged');
+                        } else {
+                            playSound(sfxAtk); triggerVisual('e', 'damaged');
+                        }
+
+                        enemy.hp = Math.max(0, enemy.hp - dmg);
+                        msg += `상성 승리! ${dmg}의 피해!`;
+                        triggerVisual('p', 'attacking-p');
+                        pCombo++; eCombo = 0;
+                    } 
+                    else {
+                        let dmg = baseDamage + (enemyAction === '공격' ? enemy.atkBonus : 0);
+                        let isCrit = enemyAction === '공격' && Math.random() < 0.15;
+                        if(isCrit) dmg = Math.floor(dmg * 1.5);
+
+                        if (playerAction === '방어' && player.refBonus > 0) {
+                            enemy.hp = Math.max(0, enemy.hp - player.refBonus);
+                            msg += `적 공격 방어! (적에게 ${player.refBonus} 반사 피해)`;
+                        }
+                        
+                        msg += isCrit ? `<span style="color:#e74c3c;">적의 💥크리티컬!</span>` : `상성 패배!`;
+                        msg += applyDamageToPlayer(dmg, "");
+                        
+                        if(isCrit) playSound(sfxCrit); else playSound(sfxAtk);
+                        triggerVisual('e', 'attacking-e');
+                        eCombo++; pCombo = 0;
+                    }
+                }
+
+                log(msg);
+                updateUI();
+
+                if (enemy.hp <= 0) {
+                    winStreak++;
+                    document.getElementById('current-hp-status').innerText = `현재 내 체력: ${player.hp} / ${player.maxHp}`;
+                    setTimeout(() => showScreen('reward-screen'), 1000);
+                } else if (player.hp <= 0) {
+                    // 게임 오버 시 BGM 끄고 게임오버 효과음 재생
+                    bgm.pause(); bgm.currentTime = 0; playSound(sfxOver);
+                    document.getElementById('action-buttons').style.display = 'none';
+                    document.getElementById('restart-buttons').style.display = 'flex';
+                    log(`<span style='color:#e74c3c; font-size:1.5em;'>💀 사망... 최종 기록: ${winStreak}연승</span>`);
+                } else {
+                    setTimeout(() => { isPlayerTurn = true; setButtons(true); log("다시 당신의 턴입니다."); }, 1000);
+                }
+            }, 300);
+        }
+    </script>
+</body>
+</html>
